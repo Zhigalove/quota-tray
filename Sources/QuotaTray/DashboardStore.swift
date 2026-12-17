@@ -218,7 +218,11 @@ final class DashboardStore: ObservableObject {
             let week = Self.extractWeekly(from: payload)
 
             let subtitle: String?
-            if acc.resolvedProviderType == "antigravity" || acc.resolvedProviderType == "agy" {
+            if let explicit = acc.subtitle, !explicit.isEmpty {
+                subtitle = explicit
+            } else if let payloadEmail = payload?.accountEmail, !payloadEmail.isEmpty {
+                subtitle = payloadEmail
+            } else if acc.resolvedProviderType == "antigravity" || acc.resolvedProviderType == "agy" {
                 subtitle = self.agyEmails[acc.id]
             } else {
                 subtitle = nil

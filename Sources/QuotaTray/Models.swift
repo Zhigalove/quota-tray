@@ -6,6 +6,7 @@ struct AccountConfig: Codable, Equatable, Identifiable {
     let id: String
     let type: String
     let title: String
+    let subtitle: String?
     let badge: String?
     let profileDir: String?
     let provider: String?
@@ -31,9 +32,9 @@ struct AppConfig: Codable, Equatable {
         displayMode: DisplayMode.t3Widget.rawValue,
         targetApps: ["com.t3tools.t3code"],
         accounts: [
-            AccountConfig(id: "codex", type: "codex", title: "Codex", badge: nil, profileDir: nil, provider: nil),
-            AccountConfig(id: "opencodego", type: "opencodego", title: "OpenCode Go", badge: nil, profileDir: nil, provider: nil),
-            AccountConfig(id: "agy-1", type: "antigravity", title: "Antigravity 1", badge: "1", profileDir: "~", provider: nil),
+            AccountConfig(id: "codex", type: "codex", title: "Codex", subtitle: nil, badge: nil, profileDir: nil, provider: nil),
+            AccountConfig(id: "opencodego", type: "opencodego", title: "OpenCode Go", subtitle: nil, badge: nil, profileDir: nil, provider: nil),
+            AccountConfig(id: "agy-1", type: "antigravity", title: "Antigravity 1", subtitle: nil, badge: "1", profileDir: "~", provider: nil),
         ]
     )
 }
@@ -50,6 +51,7 @@ struct RateWindowPayload: Decodable {
 struct AccountQuotaPayload: Decodable {
     let primary: RateWindowPayload?
     let secondary: RateWindowPayload?
+    let accountEmail: String?
 }
 
 struct SnapshotAccountEntry: Decodable {

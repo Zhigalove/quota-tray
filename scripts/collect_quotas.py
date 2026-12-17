@@ -535,6 +535,10 @@ def collect_codexbar_provider(codexbar_bin: str | None, provider_name: str) -> d
             payload["primary"] = primary
         if secondary is not None:
             payload["secondary"] = secondary
+        identity = usage.get("identity") if isinstance(usage.get("identity"), dict) else {}
+        email = usage.get("accountEmail") or identity.get("accountEmail")
+        if isinstance(email, str) and email.strip():
+            payload["accountEmail"] = email.strip().lower()
         return {"ok": True, "payload": payload, "error": None}
     except Exception as exc:
         err_code = re.sub(r"[^a-zA-Z0-9_.:-]+", "_", str(exc))[:80] or "cli_failed"
