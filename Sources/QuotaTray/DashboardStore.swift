@@ -34,8 +34,8 @@ final class DashboardStore: ObservableObject {
            let y = defaults.object(forKey: "\(Self.widgetOffsetYKey).\(bundleID)") as? Double {
             return CGPoint(x: x, y: y)
         }
-        let x = defaults.object(forKey: Self.widgetOffsetXKey) as? Double ?? 284.0
-        let y = defaults.object(forKey: Self.widgetOffsetYKey) as? Double ?? 22.0
+        let x = defaults.object(forKey: Self.widgetOffsetXKey) as? Double ?? 264.0
+        let y = defaults.object(forKey: Self.widgetOffsetYKey) as? Double ?? 8.0
         return CGPoint(x: x, y: y)
     }
 
