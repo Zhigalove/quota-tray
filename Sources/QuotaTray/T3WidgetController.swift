@@ -6,6 +6,7 @@ import SwiftUI
 struct T3PillWidgetView: View {
     @ObservedObject var store: DashboardStore
     let isPopoverOpen: Bool
+    let isHovered: Bool
 
     var body: some View {
         HStack(spacing: 8) {
@@ -26,17 +27,35 @@ struct T3PillWidgetView: View {
         .padding(.vertical, 6)
         .background(
             Capsule(style: .continuous)
-                .fill(Color(nsColor: NSColor(calibratedRed: 0.11, green: 0.11, blue: 0.13, alpha: isPopoverOpen ? 0.96 : 0.88)))
+                .fill(backgroundFillColor)
         )
         .overlay(
             Capsule(style: .continuous)
                 .strokeBorder(
-                    Color.white.opacity(isPopoverOpen ? 0.24 : 0.12),
+                    borderColor,
                     lineWidth: 1
                 )
         )
-        .shadow(color: .black.opacity(0.35), radius: 8, x: 0, y: 2)
+        .shadow(color: .black.opacity(isHovered ? 0.45 : 0.35), radius: isHovered ? 10 : 8, x: 0, y: 2)
+        .animation(.easeOut(duration: 0.12), value: isHovered)
+        .animation(.easeOut(duration: 0.12), value: isPopoverOpen)
         .contentShape(Capsule())
+    }
+
+    private var backgroundFillColor: Color {
+        if isPopoverOpen {
+            return Color(nsColor: NSColor(calibratedRed: 0.15, green: 0.15, blue: 0.18, alpha: 0.97))
+        }
+        if isHovered {
+            return Color(nsColor: NSColor(calibratedRed: 0.15, green: 0.15, blue: 0.18, alpha: 0.94))
+        }
+        return Color(nsColor: NSColor(calibratedRed: 0.11, green: 0.11, blue: 0.13, alpha: 0.88))
+    }
+
+    private var borderColor: Color {
+        if isPopoverOpen { return Color.white.opacity(0.28) }
+        if isHovered { return Color.white.opacity(0.24) }
+        return Color.white.opacity(0.12)
     }
 
     private func percentText(for item: AccountDashboardItem) -> String {
@@ -65,12 +84,61 @@ final class InteractivePillContainerView: NSView {
     var onClick: (() -> Void)?
     var onDragDelta: ((CGSize) -> Void)?
     var onDragEnd: (() -> Void)?
+    var onHoverChange: ((Bool) -> Void)?
 
     private var mouseDownScreenPoint: NSPoint?
     private var lastDragScreenPoint: NSPoint?
     private var didDrag = false
+    private var isHovered = false
+    private var trackingArea: NSTrackingArea?
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// Intercept all pointer events directly so child NSHostingView never swallows the first click.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let localPoint = self.convert(point, from: self.superview)
+        return self.bounds.contains(localPoint) ? self : nil
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = self.trackingArea {
+            self.removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: self.bounds,
+            options: [.mouseEnteredAndExited, .cursorUpdate, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        self.addTrackingArea(area)
+        self.trackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        self.isHovered = true
+        NSCursor.pointingHand.set()
+        self.onHoverChange?(true)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        self.isHovered = false
+        NSCursor.arrow.set()
+        self.onHoverChange?(false)
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        if self.isHovered {
+            NSCursor.pointingHand.set()
+        } else {
+            NSCursor.arrow.set()
+        }
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        self.addCursorRect(self.bounds, cursor: .pointingHand)
+    }
 
     override func mouseDown(with event: NSEvent) {
         let pt = NSEvent.mouseLocation
@@ -84,8 +152,9 @@ final class InteractivePillContainerView: NSView {
         let current = NSEvent.mouseLocation
         if !self.didDrag {
             let totalDist = hypot(current.x - start.x, current.y - start.y)
-            if totalDist > 4.0 {
+            if totalDist > 5.0 {
                 self.didDrag = true
+                NSCursor.closedHand.set()
             }
         }
         if self.didDrag {
@@ -100,6 +169,9 @@ final class InteractivePillContainerView: NSView {
         defer {
             self.mouseDownScreenPoint = nil
             self.lastDragScreenPoint = nil
+            if self.isHovered {
+                NSCursor.pointingHand.set()
+            }
         }
         if self.didDrag {
             self.didDrag = false
@@ -113,7 +185,20 @@ final class InteractivePillContainerView: NSView {
 // MARK: - Borderless Floating Panel
 
 final class FloatingOverlayPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    private let allowsKey: Bool
+
+    init(
+        contentRect: NSRect,
+        styleMask: NSWindow.StyleMask,
+        backing: NSWindow.BackingStoreType,
+        defer flag: Bool,
+        allowsKey: Bool
+    ) {
+        self.allowsKey = allowsKey
+        super.init(contentRect: contentRect, styleMask: styleMask, backing: backing, defer: flag)
+    }
+
+    override var canBecomeKey: Bool { self.allowsKey }
     override var canBecomeMain: Bool { false }
 }
 
@@ -135,6 +220,7 @@ final class T3WidgetController {
     private var lastTargetBundleID: String?
     private var isTargetActive: Bool = false
     private var isPopoverOpen: Bool = false
+    private var isPillHovered: Bool = false
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
 
@@ -146,18 +232,20 @@ final class T3WidgetController {
             contentRect: NSRect(x: 0, y: 0, width: 220, height: 32),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
-            defer: false
+            defer: false,
+            allowsKey: false
         )
         self.pillPanel.level = .floating
         self.pillPanel.isOpaque = false
         self.pillPanel.backgroundColor = .clear
         self.pillPanel.hasShadow = false
         self.pillPanel.hidesOnDeactivate = false
+        self.pillPanel.acceptsMouseMovedEvents = true
         self.pillPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         self.pillPanel.appearance = NSAppearance(named: .darkAqua)
 
         self.pillContainer = InteractivePillContainerView(frame: .zero)
-        self.pillHostingView = NSHostingView(rootView: T3PillWidgetView(store: store, isPopoverOpen: false))
+        self.pillHostingView = NSHostingView(rootView: T3PillWidgetView(store: store, isPopoverOpen: false, isHovered: false))
         self.pillHostingView.translatesAutoresizingMaskIntoConstraints = false
         self.pillContainer.addSubview(self.pillHostingView)
         NSLayoutConstraint.activate([
@@ -173,7 +261,8 @@ final class T3WidgetController {
             contentRect: NSRect(x: 0, y: 0, width: 312, height: 280),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
-            defer: false
+            defer: false,
+            allowsKey: true
         )
         self.popoverPanel.level = .popUpMenu
         self.popoverPanel.isOpaque = false
@@ -213,6 +302,21 @@ final class T3WidgetController {
                 self?.persistCurrentOffset()
             }
         }
+        self.pillContainer.onHoverChange = { [weak self] hovered in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isPillHovered = hovered
+                self.updatePillView()
+            }
+        }
+    }
+
+    private func updatePillView() {
+        self.pillHostingView.rootView = T3PillWidgetView(
+            store: self.store,
+            isPopoverOpen: self.isPopoverOpen,
+            isHovered: self.isPillHovered
+        )
     }
 
     private func observeNotifications() {
@@ -264,7 +368,7 @@ final class T3WidgetController {
     private func refreshSizesAndPosition() {
         guard let targetFrame = self.lastTargetFrame else { return }
 
-        self.pillHostingView.rootView = T3PillWidgetView(store: self.store, isPopoverOpen: self.isPopoverOpen)
+        self.updatePillView()
         self.pillHostingView.layoutSubtreeIfNeeded()
         let pillSize = self.pillHostingView.fittingSize
         let width = max(140, ceil(pillSize.width))
@@ -318,7 +422,7 @@ final class T3WidgetController {
     private func openPopover() {
         self.store.reloadSnapshot()
         self.isPopoverOpen = true
-        self.pillHostingView.rootView = T3PillWidgetView(store: self.store, isPopoverOpen: true)
+        self.updatePillView()
         self.positionPopoverAbovePill()
         self.popoverPanel.orderFrontRegardless()
         self.installDismissMonitors()
@@ -327,7 +431,7 @@ final class T3WidgetController {
     private func closePopover() {
         guard self.isPopoverOpen else { return }
         self.isPopoverOpen = false
-        self.pillHostingView.rootView = T3PillWidgetView(store: self.store, isPopoverOpen: false)
+        self.updatePillView()
         self.popoverPanel.orderOut(nil)
         self.removeDismissMonitors()
     }
