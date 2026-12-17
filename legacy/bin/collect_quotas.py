@@ -487,11 +487,14 @@ def collect_account(account_id: str, home_dir: str) -> dict[str, Any]:
 def collect_codexbar_provider(provider_name: str) -> dict[str, Any]:
     """Collect 5h + weekly quota payload via CodexBarCLI without storing PII."""
     try:
+        env = dict(os.environ)
+        env["CODEXBAR_DISABLE_KEYCHAIN_ACCESS"] = "1"
         proc = subprocess.Popen(
             [CODEXBAR_CLI_BIN, "usage", "--provider", provider_name, "--json"],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            env=env,
             cwd=str(CWD_DIR),
             start_new_session=True,
         )

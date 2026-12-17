@@ -79,11 +79,13 @@ final class DashboardModel: ObservableObject {
     private let snapshotURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".local/share/codexbar-acp/state/snapshot.json")
 
-    private let agyHomes: [(id: String, home: String)] = [
+    private let agyHomes: [(id: String, home: String)] = {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        ("A1", home),
-        ("A2", "\(home)/.local/share/codexbar-acp/second-home"),
-    ]
+        return [
+            ("A1", home),
+            ("A2", "\(home)/.local/share/codexbar-acp/second-home"),
+        ]
+    }()
 
     init() {
         self.reloadSnapshot()
@@ -187,7 +189,10 @@ final class DashboardModel: ObservableObject {
         self.isCollecting = true
         DispatchQueue.global(qos: .userInitiated).async {
             let proc = Process()
-            proc.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/python3")
+            let pythonPath = FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/python3")
+                ? "/opt/homebrew/bin/python3"
+                : "/usr/bin/python3"
+            proc.executableURL = URL(fileURLWithPath: pythonPath)
             let home = FileManager.default.homeDirectoryForCurrentUser.path
             proc.arguments = ["\(home)/.local/share/codexbar-acp/bin/collect_quotas.py", "--force"]
             try? proc.run()
