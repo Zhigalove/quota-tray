@@ -121,6 +121,7 @@ final class DashboardStore: ObservableObject {
         env["HOME"] = homeDir
         env["LANG"] = "en_US.UTF-8"
         env["LC_ALL"] = "en_US.UTF-8"
+        env["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"] = "1"
         env["AGY_ACP_FORCE_FILE_STORAGE"] = "1"
         env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"
         proc.environment = env

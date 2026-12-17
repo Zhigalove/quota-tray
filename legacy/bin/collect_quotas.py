@@ -115,6 +115,7 @@ def build_agy_env(home_dir: str) -> dict[str, str]:
     env["LANG"] = "en_US.UTF-8"
     env["LC_ALL"] = "en_US.UTF-8"
     env["TZ"] = "Europe/Berlin"
+    env["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"] = "1"
     env["AGY_ACP_FORCE_FILE_STORAGE"] = "1"
     env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"
     return env
