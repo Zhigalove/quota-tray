@@ -1,0 +1,23 @@
+# macOS
+.DS_Store
+._*
+
+# Swift / Xcode
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+*.app/
+*.dSYM/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Large binaries & runtime state from legacy prototype
+legacy/bin/CodexBarCLI
+state/
+logs/
+*.log
