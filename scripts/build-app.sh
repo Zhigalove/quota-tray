@@ -26,7 +26,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.2.0</string>
+  <string>0.3.0</string>
   <key>LSUIElement</key>
   <true/>
 </dict>
@@ -38,10 +38,12 @@ chmod +x "$APP_BUNDLE/Contents/MacOS/QuotaTray"
 echo "==> Built: $APP_BUNDLE"
 
 if [[ "${1:-}" == "--install" ]]; then
-  TARGET_BIN="$HOME/.local/share/codexbar-acp/CodexBarAgyTray.app/Contents/MacOS/CodexBarAgyTray"
-  mkdir -p "$(dirname "$TARGET_BIN")"
-  cp "$BIN_PATH" "$TARGET_BIN"
-  chmod +x "$TARGET_BIN"
-  launchctl kickstart -k "gui/$(id -u)/local.codexbar-acp.tray"
-  echo "==> Deployed and restarted local.codexbar-acp.tray"
+  BASE_DIR="$HOME/.local/share/quotatray"
+  mkdir -p "$BASE_DIR/bin"
+  rm -rf "$BASE_DIR/QuotaTray.app"
+  cp -R "$APP_BUNDLE" "$BASE_DIR/QuotaTray.app"
+  cp "$ROOT_DIR/scripts/collect_quotas.py" "$BASE_DIR/bin/collect_quotas.py"
+  chmod +x "$BASE_DIR/bin/collect_quotas.py"
+  launchctl kickstart -k "gui/$(id -u)/local.quotatray.tray" 2>/dev/null || true
+  echo "==> Deployed to $BASE_DIR and restarted local.quotatray.tray"
 fi

@@ -1,0 +1,33 @@
+{
+  "refreshIntervalSeconds": 60,
+  "displayMode": "t3Widget",
+  "targetApps": [
+    "com.t3tools.t3code"
+  ],
+  "accounts": [
+    {
+      "id": "codex",
+      "type": "codex",
+      "title": "Codex"
+    },
+    {
+      "id": "opencodego",
+      "type": "opencodego",
+      "title": "OpenCode Go"
+    },
+    {
+      "id": "agy-1",
+      "type": "antigravity",
+      "title": "Antigravity 1",
+      "badge": "1",
+      "profileDir": "~/.local/share/quotatray/profiles/agy-1"
+    },
+    {
+      "id": "agy-2",
+      "type": "antigravity",
+      "title": "Antigravity 2",
+      "badge": "2",
+      "profileDir": "~/.local/share/quotatray/profiles/agy-2"
+    }
+  ]
+}

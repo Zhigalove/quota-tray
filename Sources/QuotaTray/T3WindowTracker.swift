@@ -9,10 +9,7 @@ final class T3WindowTracker {
         let windowFrame: NSRect?
     }
 
-    static let targetBundleIDs: Set<String> = [
-        "com.t3tools.t3code",
-        "local.eugene.t3code.work.v2",
-    ]
+    var targetBundleIDs: Set<String> = ["com.t3tools.t3code"]
 
     var onStateChange: ((TargetState) -> Void)?
 
@@ -68,7 +65,7 @@ final class T3WindowTracker {
         let selfPID = ProcessInfo.processInfo.processIdentifier
 
         let targetApp: NSRunningApplication?
-        if Self.targetBundleIDs.contains(frontBundle) {
+        if self.targetBundleIDs.contains(frontBundle) {
             targetApp = frontApp
             self.lastActiveBundleID = frontBundle
         } else if keepActiveIfSelfFocused && frontApp.processIdentifier == selfPID {
@@ -77,7 +74,7 @@ final class T3WindowTracker {
             targetApp = NSWorkspace.shared.runningApplications.first(where: {
                 $0.bundleIdentifier == preferredBundle
             }) ?? NSWorkspace.shared.runningApplications.first(where: {
-                Self.targetBundleIDs.contains($0.bundleIdentifier ?? "")
+                self.targetBundleIDs.contains($0.bundleIdentifier ?? "")
             })
         } else {
             targetApp = nil

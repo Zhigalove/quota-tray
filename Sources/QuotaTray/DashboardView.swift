@@ -93,7 +93,7 @@ struct AccountCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                Image(nsImage: BrandIcons.cardIcon(for: item.kind))
+                Image(nsImage: BrandIcons.cardIcon(for: item.iconKind))
                     .renderingMode(.template)
                     .foregroundStyle(.primary)
                     .frame(width: 14, height: 14)

@@ -99,7 +99,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let barHeight: CGFloat = 18.0
 
         struct Segment {
-            let kind: ProviderKind
+            let iconKind: ProviderIconKind
             let pct: NSAttributedString
             let reset: NSAttributedString?
         }
@@ -123,7 +123,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             if let resetAttr {
                 segWidth += pctResetGap + ceil(resetAttr.size().width)
             }
-            segments.append(Segment(kind: item.kind, pct: pctAttr, reset: resetAttr))
+            segments.append(Segment(iconKind: item.iconKind, pct: pctAttr, reset: resetAttr))
             totalWidth += segWidth
         }
 
@@ -140,7 +140,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
                 }
 
                 let iconY = ((barHeight - iconSize) / 2.0).rounded()
-                BrandIcons.draw(kind: seg.kind, in: NSRect(x: x, y: iconY, width: iconSize, height: iconSize))
+                BrandIcons.draw(kind: seg.iconKind, in: NSRect(x: x, y: iconY, width: iconSize, height: iconSize))
                 x += iconSize + iconTextGap
 
                 let pctSize = seg.pct.size()

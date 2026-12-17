@@ -4,6 +4,7 @@ import Foundation
 extension Notification.Name {
     static let quotaDataDidUpdate = Notification.Name("local.quotatray.dataDidUpdate")
     static let displayModeDidChange = Notification.Name("local.quotatray.displayModeDidChange")
+    static let configDidChange = Notification.Name("local.quotatray.configDidChange")
 }
 
 @MainActor
@@ -17,6 +18,13 @@ final class DashboardStore: ObservableObject {
             UserDefaults.standard.set(displayMode.rawValue, forKey: Self.displayModeKey)
             NotificationCenter.default.post(name: .displayModeDidChange, object: nil)
         }
+    }
+
+    private(set) var config: AppConfig = .defaultConfig
+
+    var targetBundleIDs: Set<String> {
+        let list = self.config.targetApps ?? AppConfig.defaultConfig.targetApps ?? []
+        return Set(list.filter { !$0.isEmpty })
     }
 
     func widgetOffset(for bundleID: String?) -> CGPoint {
@@ -47,6 +55,7 @@ final class DashboardStore: ObservableObject {
     private static let widgetOffsetYKey = "quotaTray.t3WidgetOffsetY"
 
     private var agyEmails: [String: String] = [:]
+    private let configURL: URL
     private let baseDir: URL
     private let snapshotURL: URL
     private var stateDirFD: CInt = -1
@@ -55,12 +64,17 @@ final class DashboardStore: ObservableObject {
 
     init() {
         let homeURL = FileManager.default.homeDirectoryForCurrentUser
-        self.baseDir = homeURL.appendingPathComponent(".local/share/codexbar-acp")
+        self.configURL = homeURL.appendingPathComponent(".config/quotatray/config.json")
+        self.baseDir = homeURL.appendingPathComponent(".local/share/quotatray")
         self.snapshotURL = self.baseDir.appendingPathComponent("state/snapshot.json")
+
+        let loadedConfig = Self.loadConfig(from: self.configURL)
+        self.config = loadedConfig
 
         let savedMode = UserDefaults.standard.string(forKey: Self.displayModeKey)
             .flatMap(DisplayMode.init(rawValue:))
-        self.displayMode = savedMode ?? .t3Widget
+        let configMode = loadedConfig.displayMode.flatMap(DisplayMode.init(rawValue:))
+        self.displayMode = savedMode ?? configMode ?? .t3Widget
 
         self.reloadSnapshot()
         self.refreshAgyEmails()
@@ -77,29 +91,43 @@ final class DashboardStore: ObservableObject {
         let defaults = UserDefaults.standard
         defaults.removeObject(forKey: Self.widgetOffsetXKey)
         defaults.removeObject(forKey: Self.widgetOffsetYKey)
-        for bundleID in T3WindowTracker.targetBundleIDs {
+        for bundleID in self.targetBundleIDs {
             defaults.removeObject(forKey: "\(Self.widgetOffsetXKey).\(bundleID)")
             defaults.removeObject(forKey: "\(Self.widgetOffsetYKey).\(bundleID)")
         }
         NotificationCenter.default.post(name: .displayModeDidChange, object: nil)
     }
 
-    private func resolveAgyHomes() -> [(id: String, home: String)] {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let fm = FileManager.default
-        let a1Candidate = "\(home)/.local/share/codexbar-acp/account.t5UHGXFf"
-        let a2Candidate = "\(home)/.local/share/codexbar-acp/account.QwPCusBw"
+    private static func loadConfig(from url: URL) -> AppConfig {
+        guard let data = try? Data(contentsOf: url),
+              let parsed = try? JSONDecoder().decode(AppConfig.self, from: data)
+        else {
+            return .defaultConfig
+        }
+        return parsed
+    }
 
-        let a1 = fm.fileExists(atPath: a1Candidate) ? a1Candidate : home
-        let a2 = fm.fileExists(atPath: a2Candidate) ? a2Candidate : "\(home)/.local/share/codexbar-acp/second-home"
-        return [("A1", a1), ("A2", a2)]
+    private func reloadConfigIfNeeded() {
+        let fresh = Self.loadConfig(from: self.configURL)
+        if fresh != self.config {
+            self.config = fresh
+            NotificationCenter.default.post(name: .configDidChange, object: nil)
+        }
     }
 
     func refreshAgyEmails() {
-        let homes = self.resolveAgyHomes()
+        let configured = (self.config.accounts ?? AppConfig.defaultConfig.accounts ?? [])
+            .filter { $0.resolvedProviderType == "antigravity" || $0.resolvedProviderType == "agy" }
+            .compactMap { acc -> (id: String, home: String)? in
+                let path = acc.resolvedProfilePath ?? FileManager.default.homeDirectoryForCurrentUser.path
+                return (acc.id, path)
+            }
+
+        guard !configured.isEmpty else { return }
+
         DispatchQueue.global(qos: .utility).async { [weak self] in
             var resolved: [String: String] = [:]
-            for item in homes {
+            for item in configured {
                 if let email = Self.readAgyEmail(homeDir: item.home) {
                     resolved[item.id] = email
                 }
@@ -112,10 +140,23 @@ final class DashboardStore: ObservableObject {
         }
     }
 
-    private nonisolated static func readAgyEmail(homeDir: String) -> String? {
-        let proc = Process()
+    private nonisolated static func resolveAgyBinary() -> String? {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        proc.executableURL = URL(fileURLWithPath: "\(home)/.local/bin/agy")
+        let candidates = [
+            "\(home)/.local/bin/agy",
+            "/opt/homebrew/bin/agy",
+            "/usr/local/bin/agy",
+        ]
+        for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
+            return path
+        }
+        return nil
+    }
+
+    private nonisolated static func readAgyEmail(homeDir: String) -> String? {
+        guard let agyBin = resolveAgyBinary() else { return nil }
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: agyBin)
         proc.arguments = ["login", "--status"]
         var env = ProcessInfo.processInfo.environment
         env["HOME"] = homeDir
@@ -149,15 +190,19 @@ final class DashboardStore: ObservableObject {
     }
 
     func reloadSnapshot() {
+        self.reloadConfigIfNeeded()
+
         var decoded: SnapshotFile?
         if let data = try? Data(contentsOf: self.snapshotURL) {
             decoded = try? JSONDecoder().decode(SnapshotFile.self, from: data)
         }
 
-        let freqRaw = decoded?.refreshFrequency
-            ?? UserDefaults(suiteName: "com.steipete.codexbar")?.string(forKey: "refreshFrequency")
-            ?? "oneMinute"
-        self.frequencyBadge = Self.formatFrequencyBadge(freqRaw)
+        if let freqRaw = decoded?.refreshFrequency, !freqRaw.isEmpty {
+            self.frequencyBadge = Self.formatFrequencyBadge(freqRaw)
+        } else {
+            let sec = self.config.refreshIntervalSeconds ?? 60
+            self.frequencyBadge = sec >= 60 ? "\(sec / 60)m" : "\(sec)s"
+        }
 
         if let genAt = decoded?.generatedAt, let genDate = Self.parseISO(genAt) {
             let fmt = DateFormatter()
@@ -165,22 +210,24 @@ final class DashboardStore: ObservableObject {
             self.updatedTimeText = fmt.string(from: genDate)
         }
 
-        self.accounts = ProviderKind.allCases.map { kind in
-            let entry = decoded?.accounts?[kind.rawValue]
+        let configuredAccounts = self.config.accounts ?? AppConfig.defaultConfig.accounts ?? []
+        self.accounts = configuredAccounts.map { acc in
+            let entry = decoded?.accounts?[acc.id]
             let payload = entry?.payload
             let fiveH = Self.extractFiveHour(from: payload)
             let week = Self.extractWeekly(from: payload)
 
-            let subtitle: String? = switch kind {
-            case .agyA1: self.agyEmails["A1"]
-            case .agyA2: self.agyEmails["A2"]
-            case .codex, .opencodego: nil
+            let subtitle: String?
+            if acc.resolvedProviderType == "antigravity" || acc.resolvedProviderType == "agy" {
+                subtitle = self.agyEmails[acc.id]
+            } else {
+                subtitle = nil
             }
 
             return AccountDashboardItem(
-                id: kind.rawValue,
-                kind: kind,
-                title: kind.displayName,
+                id: acc.id,
+                iconKind: ProviderIconKind.from(account: acc),
+                title: acc.title,
                 subtitle: subtitle,
                 fiveHour: fiveH,
                 weekly: week,
@@ -214,8 +261,9 @@ final class DashboardStore: ObservableObject {
     }
 
     private func startWatchingStateDir() {
-        let dirPath = self.baseDir.appendingPathComponent("state").path
-        let fd = open(dirPath, O_EVTONLY)
+        let dirURL = self.baseDir.appendingPathComponent("state")
+        try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+        let fd = open(dirURL.path, O_EVTONLY)
         guard fd >= 0 else { return }
         self.stateDirFD = fd
 

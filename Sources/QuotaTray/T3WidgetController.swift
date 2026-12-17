@@ -12,7 +12,7 @@ struct T3PillWidgetView: View {
         HStack(spacing: 8) {
             ForEach(store.accounts) { item in
                 HStack(spacing: 3) {
-                    Image(nsImage: BrandIcons.cardIcon(for: item.kind, size: 12))
+                    Image(nsImage: BrandIcons.cardIcon(for: item.iconKind, size: 12))
                         .renderingMode(.template)
                         .foregroundStyle(iconColor(for: item))
                         .frame(width: 12, height: 12)
@@ -280,6 +280,7 @@ final class T3WidgetController {
         self.bindInteractions()
         self.observeNotifications()
 
+        self.tracker.targetBundleIDs = store.targetBundleIDs
         self.tracker.onStateChange = { [weak self] state in
             self?.handleTrackerState(state)
         }
@@ -337,6 +338,18 @@ final class T3WidgetController {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.applyVisibility()
+            }
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: .configDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.tracker.targetBundleIDs = self.store.targetBundleIDs
+                self.tracker.evaluateNow()
             }
         }
     }

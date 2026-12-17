@@ -7,7 +7,7 @@ enum BrandIcons {
     private static let antigravitySVGPath =
         "M85.2843 88.0301C90.1329 91.6664 97.4057 89.2422 90.7389 82.5755C70.7389 63.1816 74.9813 9.84827 50.1329 9.84827C25.2843 9.84827 29.5267 63.1816 9.52673 82.5755C2.25402 89.8483 10.1328 91.6664 14.9813 88.0301C33.7692 75.3028 32.5571 52.8786 50.1329 52.8786C67.7086 52.8786 66.4965 75.3028 85.2843 88.0301Z"
 
-    static func cardIcon(for kind: ProviderKind, size: CGFloat = 14) -> NSImage {
+    static func cardIcon(for kind: ProviderIconKind, size: CGFloat = 14) -> NSImage {
         let img = NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
             draw(kind: kind, in: NSRect(x: 0, y: 0, width: size, height: size))
             return true
@@ -36,8 +36,9 @@ enum BrandIcons {
         return img
     }
 
-    static func draw(kind: ProviderKind, in rect: NSRect) {
+    static func draw(kind: ProviderIconKind, in rect: NSRect) {
         NSColor.black.setFill()
+        NSColor.black.setStroke()
         switch kind {
         case .codex:
             let path = parseSVGPath(codexSVGPath, scale: rect.width / 100.0, offset: rect.origin)
@@ -49,27 +50,50 @@ enum BrandIcons {
             path.appendRect(NSRect(x: rect.minX + 20 * s, y: rect.minY + 12 * s, width: 60 * s, height: 76 * s))
             path.appendRect(NSRect(x: rect.minX + 35 * s, y: rect.minY + 27 * s, width: 30 * s, height: 45 * s))
             path.fill()
-        case .agyA1:
-            drawAntigravity(in: rect, badgeDigit: "1")
-        case .agyA2:
-            drawAntigravity(in: rect, badgeDigit: "2")
+        case .antigravity(let badge):
+            drawAntigravity(in: rect, badge: badge)
+        case .generic(let label):
+            drawGenericBadge(in: rect, label: label)
         }
     }
 
-    private static func drawAntigravity(in rect: NSRect, badgeDigit: String) {
-        let scale = (rect.width * 0.80) / 100.0
-        let offset = NSPoint(x: rect.minX, y: rect.minY + rect.height * 0.12)
+    private static func drawAntigravity(in rect: NSRect, badge: String) {
+        let hasBadge = !badge.isEmpty
+        let scale = (rect.width * (hasBadge ? 0.80 : 0.94)) / 100.0
+        let offset = NSPoint(
+            x: rect.minX + (hasBadge ? 0 : rect.width * 0.03),
+            y: rect.minY + rect.height * (hasBadge ? 0.12 : 0.04)
+        )
         let path = parseSVGPath(antigravitySVGPath, scale: scale, offset: offset)
         path.fill()
 
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: rect.width * 0.50, weight: .bold),
-            .foregroundColor: NSColor.black,
-        ]
-        NSString(string: badgeDigit).draw(
-            at: NSPoint(x: rect.minX + rect.width * 0.66, y: rect.minY - rect.height * 0.05),
-            withAttributes: attrs
+        if hasBadge {
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: rect.width * 0.48, weight: .bold),
+                .foregroundColor: NSColor.black,
+            ]
+            NSString(string: String(badge.prefix(2))).draw(
+                at: NSPoint(x: rect.minX + rect.width * 0.64, y: rect.minY - rect.height * 0.05),
+                withAttributes: attrs
+            )
+        }
+    }
+
+    private static func drawGenericBadge(in rect: NSRect, label: String) {
+        let inset = rect.insetBy(dx: 1, dy: 1)
+        let border = NSBezierPath(roundedRect: inset, xRadius: 3, yRadius: 3)
+        border.lineWidth = 1.2
+        border.stroke()
+
+        let text = NSAttributedString(
+            string: String(label.prefix(2)),
+            attributes: [
+                .font: NSFont.systemFont(ofSize: rect.width * 0.52, weight: .bold),
+                .foregroundColor: NSColor.black,
+            ]
         )
+        let sz = text.size()
+        text.draw(at: NSPoint(x: rect.midX - sz.width / 2, y: rect.midY - sz.height / 2))
     }
 
     private static func parseSVGPath(_ d: String, scale: CGFloat, offset: NSPoint) -> NSBezierPath {

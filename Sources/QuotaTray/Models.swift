@@ -1,5 +1,43 @@
 import Foundation
 
+// MARK: - User Config (~/.config/quotatray/config.json)
+
+struct AccountConfig: Codable, Equatable, Identifiable {
+    let id: String
+    let type: String
+    let title: String
+    let badge: String?
+    let profileDir: String?
+    let provider: String?
+
+    var resolvedProviderType: String {
+        self.type.lowercased()
+    }
+
+    var resolvedProfilePath: String? {
+        guard let profileDir, !profileDir.isEmpty else { return nil }
+        return (profileDir as NSString).expandingTildeInPath
+    }
+}
+
+struct AppConfig: Codable, Equatable {
+    var refreshIntervalSeconds: Int?
+    var displayMode: String?
+    var targetApps: [String]?
+    var accounts: [AccountConfig]?
+
+    static let defaultConfig = AppConfig(
+        refreshIntervalSeconds: 60,
+        displayMode: DisplayMode.t3Widget.rawValue,
+        targetApps: ["com.t3tools.t3code"],
+        accounts: [
+            AccountConfig(id: "codex", type: "codex", title: "Codex", badge: nil, profileDir: nil, provider: nil),
+            AccountConfig(id: "opencodego", type: "opencodego", title: "OpenCode Go", badge: nil, profileDir: nil, provider: nil),
+            AccountConfig(id: "agy-1", type: "antigravity", title: "Antigravity 1", badge: "1", profileDir: "~", provider: nil),
+        ]
+    )
+}
+
 // MARK: - Snapshot JSON Models
 
 struct RateWindowPayload: Decodable {
@@ -30,18 +68,23 @@ struct SnapshotFile: Decodable {
 
 // MARK: - UI Models
 
-enum ProviderKind: String, CaseIterable {
+enum ProviderIconKind: Equatable {
     case codex
     case opencodego
-    case agyA1 = "A1"
-    case agyA2 = "A2"
+    case antigravity(badge: String)
+    case generic(label: String)
 
-    var displayName: String {
-        switch self {
-        case .codex: "Codex"
-        case .opencodego: "OpenCode Go"
-        case .agyA1: "Antigravity AN"
-        case .agyA2: "Antigravity A2"
+    static func from(account: AccountConfig) -> ProviderIconKind {
+        switch account.resolvedProviderType {
+        case "codex":
+            return .codex
+        case "opencodego":
+            return .opencodego
+        case "antigravity", "agy":
+            return .antigravity(badge: account.badge ?? "")
+        default:
+            let fallback = account.badge ?? String(account.title.prefix(1)).uppercased()
+            return .generic(label: fallback.isEmpty ? "?" : fallback)
         }
     }
 }
@@ -56,14 +99,13 @@ struct WindowSummary: Identifiable {
 
 struct AccountDashboardItem: Identifiable {
     let id: String
-    let kind: ProviderKind
+    let iconKind: ProviderIconKind
     let title: String
     let subtitle: String?
     let fiveHour: WindowSummary?
     let weekly: WindowSummary?
     let lastError: String?
 
-    /// Effective remaining percentage shown in compact indicators.
     var effectivePercent: Double? {
         if let weekly, weekly.remainingPercent <= 0 {
             return 0
@@ -71,7 +113,6 @@ struct AccountDashboardItem: Identifiable {
         return fiveHour?.remainingPercent
     }
 
-    /// Effective short reset text shown in compact indicators.
     var effectiveResetShort: String? {
         if let weekly, weekly.remainingPercent <= 0 {
             return (weekly.resetShort?.isEmpty == false) ? weekly.resetShort : nil
