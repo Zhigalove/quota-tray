@@ -36,9 +36,9 @@ enum BrandIcons {
         return img
     }
 
-    static func draw(kind: ProviderIconKind, in rect: NSRect) {
-        NSColor.black.setFill()
-        NSColor.black.setStroke()
+    static func draw(kind: ProviderIconKind, in rect: NSRect, color: NSColor = .black) {
+        color.setFill()
+        color.setStroke()
         switch kind {
         case .codex:
             let path = parseSVGPath(codexSVGPath, scale: rect.width / 100.0, offset: rect.origin)
@@ -51,13 +51,13 @@ enum BrandIcons {
             path.appendRect(NSRect(x: rect.minX + 35 * s, y: rect.minY + 27 * s, width: 30 * s, height: 45 * s))
             path.fill()
         case .antigravity(let badge):
-            drawAntigravity(in: rect, badge: badge)
+            drawAntigravity(in: rect, badge: badge, color: color)
         case .generic(let label):
-            drawGenericBadge(in: rect, label: label)
+            drawGenericBadge(in: rect, label: label, color: color)
         }
     }
 
-    private static func drawAntigravity(in rect: NSRect, badge: String) {
+    private static func drawAntigravity(in rect: NSRect, badge: String, color: NSColor) {
         let hasBadge = !badge.isEmpty
         let scale = (rect.width * (hasBadge ? 0.80 : 0.94)) / 100.0
         let offset = NSPoint(
@@ -70,7 +70,7 @@ enum BrandIcons {
         if hasBadge {
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: NSFont.systemFont(ofSize: rect.width * 0.48, weight: .bold),
-                .foregroundColor: NSColor.black,
+                .foregroundColor: color,
             ]
             NSString(string: String(badge.prefix(2))).draw(
                 at: NSPoint(x: rect.minX + rect.width * 0.64, y: rect.minY - rect.height * 0.05),
@@ -79,7 +79,7 @@ enum BrandIcons {
         }
     }
 
-    private static func drawGenericBadge(in rect: NSRect, label: String) {
+    private static func drawGenericBadge(in rect: NSRect, label: String, color: NSColor) {
         let inset = rect.insetBy(dx: 1, dy: 1)
         let border = NSBezierPath(roundedRect: inset, xRadius: 3, yRadius: 3)
         border.lineWidth = 1.2
@@ -89,7 +89,7 @@ enum BrandIcons {
             string: String(label.prefix(2)),
             attributes: [
                 .font: NSFont.systemFont(ofSize: rect.width * 0.52, weight: .bold),
-                .foregroundColor: NSColor.black,
+                .foregroundColor: color,
             ]
         )
         let sz = text.size()

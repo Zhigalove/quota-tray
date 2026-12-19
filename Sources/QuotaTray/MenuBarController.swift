@@ -117,16 +117,41 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             return
         }
 
+        let isDark = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let normalTextColor: NSColor = isDark
+            ? NSColor(calibratedWhite: 1.0, alpha: 0.92)
+            : NSColor(calibratedWhite: 0.0, alpha: 0.86)
+        let iconColor: NSColor = isDark
+            ? NSColor(calibratedWhite: 1.0, alpha: 0.85)
+            : NSColor(calibratedWhite: 0.0, alpha: 0.75)
+        let resetColor: NSColor = isDark
+            ? NSColor(calibratedWhite: 1.0, alpha: 0.70)
+            : NSColor(calibratedWhite: 0.0, alpha: 0.68)
         let pctFont = NSFont.monospacedDigitSystemFont(ofSize: 12.0, weight: .medium)
         let resetFont = NSFont.monospacedDigitSystemFont(ofSize: 11.0, weight: .regular)
-        let pctAttrs: [NSAttributedString.Key: Any] = [
-            .font: pctFont,
-            .foregroundColor: NSColor.black,
-        ]
         let resetAttrs: [NSAttributedString.Key: Any] = [
             .font: resetFont,
-            .foregroundColor: NSColor.black.withAlphaComponent(0.72),
+            .foregroundColor: resetColor,
         ]
+
+        func pctColor(for item: AccountDashboardItem) -> NSColor {
+            guard let pct = item.colorBasisPercent else {
+                return isDark
+                    ? NSColor(calibratedWhite: 1.0, alpha: 0.45)
+                    : NSColor(calibratedWhite: 0.0, alpha: 0.45)
+            }
+            if pct <= 10 {
+                return isDark
+                    ? NSColor(calibratedRed: 1.0, green: 0.45, blue: 0.45, alpha: 1.0)
+                    : NSColor(calibratedRed: 0.80, green: 0.15, blue: 0.15, alpha: 1.0)
+            }
+            if pct <= 25 {
+                return isDark
+                    ? NSColor(calibratedRed: 1.0, green: 0.76, blue: 0.36, alpha: 1.0)
+                    : NSColor(calibratedRed: 0.78, green: 0.40, blue: 0.02, alpha: 1.0)
+            }
+            return normalTextColor
+        }
 
         let iconSize: CGFloat = 14.0
         let iconTextGap: CGFloat = 2.0
@@ -152,6 +177,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             }
             let resetText = item.effectiveResetShort
 
+            let pctAttrs: [NSAttributedString.Key: Any] = [
+                .font: pctFont,
+                .foregroundColor: pctColor(for: item),
+            ]
             let pctAttr = NSAttributedString(string: pctText, attributes: pctAttrs)
             let resetAttr = resetText.map { NSAttributedString(string: $0, attributes: resetAttrs) }
 
@@ -176,7 +205,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
                 }
 
                 let iconY = ((barHeight - iconSize) / 2.0).rounded()
-                BrandIcons.draw(kind: seg.iconKind, in: NSRect(x: x, y: iconY, width: iconSize, height: iconSize))
+                BrandIcons.draw(kind: seg.iconKind, in: NSRect(x: x, y: iconY, width: iconSize, height: iconSize), color: iconColor)
                 x += iconSize + iconTextGap
 
                 let pctSize = seg.pct.size()
@@ -194,7 +223,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             }
             return true
         }
-        statusImage.isTemplate = true
+        statusImage.isTemplate = false
 
         button.attributedTitle = NSAttributedString()
         button.title = ""

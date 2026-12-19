@@ -117,6 +117,13 @@ struct AccountDashboardItem: Identifiable {
         return fiveHour?.remainingPercent
     }
 
+    /// Most constrained quota window (5h or weekly) used for warning colors.
+    var colorBasisPercent: Double? {
+        [fiveHour?.remainingPercent, weekly?.remainingPercent]
+            .compactMap { $0 }
+            .min()
+    }
+
     var effectiveResetShort: String? {
         if let weekly, weekly.remainingPercent <= 0 {
             return (weekly.resetShort?.isEmpty == false) ? weekly.resetShort : nil

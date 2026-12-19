@@ -6,6 +6,7 @@ extension Notification.Name {
     static let displayModeDidChange = Notification.Name("local.quotatray.displayModeDidChange")
     static let themeModeDidChange = Notification.Name("local.quotatray.themeModeDidChange")
     static let configDidChange = Notification.Name("local.quotatray.configDidChange")
+    static let repositionWidgetRequested = Notification.Name("local.quotatray.repositionWidgetRequested")
 }
 
 @MainActor
@@ -34,6 +35,21 @@ final class DashboardStore: ObservableObject {
         return Set(list.filter { !$0.isEmpty })
     }
 
+    static let defaultWidgetOffset = CGPoint(x: 264, y: 8)
+
+    var savedDefaultWidgetOffset: CGPoint {
+        let defaults = UserDefaults.standard
+        let x = defaults.object(forKey: Self.defaultOffsetXKey) as? Double ?? Double(Self.defaultWidgetOffset.x)
+        let y = defaults.object(forKey: Self.defaultOffsetYKey) as? Double ?? Double(Self.defaultWidgetOffset.y)
+        return CGPoint(x: x, y: y)
+    }
+
+    func setDefaultWidgetOffset(_ offset: CGPoint) {
+        let defaults = UserDefaults.standard
+        defaults.set(Double(offset.x), forKey: Self.defaultOffsetXKey)
+        defaults.set(Double(offset.y), forKey: Self.defaultOffsetYKey)
+    }
+
     func widgetOffset(for bundleID: String?) -> CGPoint {
         let defaults = UserDefaults.standard
         if let bundleID,
@@ -41,8 +57,9 @@ final class DashboardStore: ObservableObject {
            let y = defaults.object(forKey: "\(Self.widgetOffsetYKey).\(bundleID)") as? Double {
             return CGPoint(x: x, y: y)
         }
-        let x = defaults.object(forKey: Self.widgetOffsetXKey) as? Double ?? 264.0
-        let y = defaults.object(forKey: Self.widgetOffsetYKey) as? Double ?? 8.0
+        let fallback = self.savedDefaultWidgetOffset
+        let x = defaults.object(forKey: Self.widgetOffsetXKey) as? Double ?? Double(fallback.x)
+        let y = defaults.object(forKey: Self.widgetOffsetYKey) as? Double ?? Double(fallback.y)
         return CGPoint(x: x, y: y)
     }
 
@@ -61,6 +78,8 @@ final class DashboardStore: ObservableObject {
     private static let themeModeKey = "quotaTray.themeMode"
     private static let widgetOffsetXKey = "quotaTray.t3WidgetOffsetX"
     private static let widgetOffsetYKey = "quotaTray.t3WidgetOffsetY"
+    private static let defaultOffsetXKey = "quotaTray.defaultWidgetOffsetX"
+    private static let defaultOffsetYKey = "quotaTray.defaultWidgetOffsetY"
 
     private var agyEmails: [String: String] = [:]
     private let configURL: URL

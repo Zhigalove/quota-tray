@@ -8,6 +8,7 @@ struct T3PillWidgetView: View {
     @ObservedObject var store: DashboardStore
     let isPopoverOpen: Bool
     let isHovered: Bool
+    var isRepositioning: Bool = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -27,6 +28,10 @@ struct T3PillWidgetView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(Capsule(style: .continuous).fill(backgroundTintColor))
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(isRepositioning ? Color.accentColor : Color.clear, lineWidth: 1.5)
+        )
         .animation(.easeOut(duration: 0.12), value: isHovered)
         .animation(.easeOut(duration: 0.12), value: isPopoverOpen)
         .contentShape(Capsule())
@@ -54,7 +59,7 @@ struct T3PillWidgetView: View {
     }
 
     private func iconColor(for item: AccountDashboardItem) -> Color {
-        guard let pct = item.effectivePercent else {
+        guard let pct = item.colorBasisPercent else {
             return isDark ? .white.opacity(0.45) : .black.opacity(0.35)
         }
         if pct <= 10 {
@@ -67,7 +72,7 @@ struct T3PillWidgetView: View {
     }
 
     private func textColor(for item: AccountDashboardItem) -> Color {
-        guard let pct = item.effectivePercent else {
+        guard let pct = item.colorBasisPercent else {
             return isDark ? .white.opacity(0.45) : .black.opacity(0.40)
         }
         if pct <= 10 {
@@ -187,7 +192,7 @@ final class InteractivePillContainerView: NSView {
 // MARK: - Borderless Floating Panel
 
 final class FloatingOverlayPanel: NSPanel {
-    private let allowsKey: Bool
+    var allowsKey: Bool
 
     init(
         contentRect: NSRect,
@@ -215,6 +220,9 @@ final class T3WidgetController {
     private let pillContainer: InteractivePillContainerView
     private var pillHostingView: NSHostingView<T3PillWidgetView>
 
+    private let positionModel: WidgetPositionModel
+    private let settingsPanel: NSPanel
+
     private let tray: MenuBarController
 
     private var lastTargetFrame: NSRect?
@@ -222,10 +230,32 @@ final class T3WidgetController {
     private var isTargetActive: Bool = false
     private var isPopoverOpen: Bool = false
     private var isPillHovered: Bool = false
+    private var isRepositioning: Bool = false
 
     init(store: DashboardStore, tray: MenuBarController) {
         self.tray = tray
         self.store = store
+
+        self.positionModel = WidgetPositionModel()
+        let panel = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 390, height: 150),
+            styleMask: [.titled, .closable, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.title = "Позиция виджета"
+        panel.level = .floating
+        panel.isFloatingPanel = true
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        let settingsHosting = NSHostingView(rootView: WidgetPositionSettingsView(model: self.positionModel))
+        settingsHosting.layoutSubtreeIfNeeded()
+        let settingsSize = settingsHosting.fittingSize
+        settingsHosting.frame = NSRect(origin: .zero, size: settingsSize)
+        panel.contentView = settingsHosting
+        panel.setContentSize(settingsSize)
+        self.settingsPanel = panel
 
         // Pill panel
         self.pillPanel = FloatingOverlayPanel(
@@ -289,13 +319,41 @@ final class T3WidgetController {
                 self.updatePillView()
             }
         }
+        self.positionModel.onNudge = { [weak self] dx, dy in
+            Task { @MainActor [weak self] in
+                self?.nudgeWidget(dx: dx, dy: dy)
+            }
+        }
+        self.positionModel.onSetOffset = { [weak self] x, y in
+            Task { @MainActor [weak self] in
+                self?.applyOffset(CGPoint(x: x, y: y))
+            }
+        }
+        self.positionModel.onReset = { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.applyOffset(self.store.savedDefaultWidgetOffset)
+            }
+        }
+        self.positionModel.onSaveDefault = { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, let offset = self.currentOffset else { return }
+                self.store.setDefaultWidgetOffset(offset)
+            }
+        }
+        self.positionModel.onDone = { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.finishPositioning(reactivateTarget: true)
+            }
+        }
     }
 
     private func updatePillView() {
         self.pillHostingView.rootView = T3PillWidgetView(
             store: self.store,
             isPopoverOpen: self.isPopoverOpen,
-            isHovered: self.isPillHovered
+            isHovered: self.isPillHovered,
+            isRepositioning: self.isRepositioning
         )
     }
 
@@ -341,10 +399,76 @@ final class T3WidgetController {
                 self.tracker.evaluateNow()
             }
         }
+
+        NotificationCenter.default.addObserver(
+            forName: .repositionWidgetRequested,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.tray.dismissDashboard()
+                self.showPositionSettings()
+            }
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: self.settingsPanel,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.finishPositioning(reactivateTarget: false)
+            }
+        }
+    }
+
+    private func showPositionSettings() {
+        guard self.shouldShowWidgetForMode, self.pillPanel.isVisible, self.lastTargetFrame != nil else { return }
+        if self.isRepositioning {
+            NSApp.activate(ignoringOtherApps: true)
+            self.settingsPanel.makeKeyAndOrderFront(nil)
+            return
+        }
+
+        self.isRepositioning = true
+        self.updatePillView()
+        let offset = self.currentOffset ?? self.store.widgetOffset(for: self.lastTargetBundleID)
+        self.positionModel.updateFromController(offset: offset)
+
+        let size = self.settingsPanel.frame.size
+        let visible = self.pillPanel.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        var originX = self.pillPanel.frame.minX
+        var originY = self.pillPanel.frame.minY - size.height - 10
+        if originY < visible.minY + 8 {
+            originY = self.pillPanel.frame.maxY + 10
+        }
+        originX = max(visible.minX + 8, min(originX, visible.maxX - size.width - 8))
+        originY = max(visible.minY + 8, min(originY, visible.maxY - size.height - 8))
+        self.settingsPanel.setFrameOrigin(NSPoint(x: originX, y: originY))
+        self.settingsPanel.appearance = self.store.themeAppearance
+
+        self.settingsPanel.orderFrontRegardless()
+        NSApp.activate(ignoringOtherApps: true)
+        self.settingsPanel.makeKeyAndOrderFront(nil)
+    }
+
+    private func finishPositioning(reactivateTarget: Bool) {
+        guard self.isRepositioning else { return }
+        self.persistCurrentOffset()
+        self.isRepositioning = false
+        self.settingsPanel.orderOut(nil)
+        self.updatePillView()
+        if reactivateTarget, let bundleID = self.lastTargetBundleID {
+            NSWorkspace.shared.runningApplications
+                .first(where: { $0.bundleIdentifier == bundleID })?
+                .activate(options: [])
+        }
     }
 
     private func applyThemeAppearance() {
         self.pillPanel.appearance = store.themeAppearance
+        self.settingsPanel.appearance = store.themeAppearance
         self.updatePillView()
     }
 
@@ -362,6 +486,7 @@ final class T3WidgetController {
     private func applyVisibility() {
         guard self.shouldShowWidgetForMode, self.isTargetActive, self.lastTargetFrame != nil else {
             if self.isPopoverOpen { self.tray.dismissDashboard() }
+            self.finishPositioning(reactivateTarget: false)
             self.pillPanel.orderOut(nil)
             return
         }
@@ -382,37 +507,79 @@ final class T3WidgetController {
         let height = max(28, ceil(pillSize.height))
 
         let offset = self.store.widgetOffset(for: self.lastTargetBundleID)
+        let origin = self.clampedOrigin(
+            for: offset,
+            targetFrame: targetFrame,
+            size: CGSize(width: width, height: height)
+        )
+        self.pillPanel.setFrame(NSRect(origin: origin, size: CGSize(width: width, height: height)), display: true)
+        if self.isRepositioning {
+            self.positionModel.updateFromController(offset: CGPoint(
+                x: origin.x - targetFrame.minX,
+                y: origin.y - targetFrame.minY
+            ))
+        }
+    }
+
+    private var currentOffset: CGPoint? {
+        guard let targetFrame = self.lastTargetFrame else { return nil }
+        let frame = self.pillPanel.frame
+        return CGPoint(x: frame.minX - targetFrame.minX, y: frame.minY - targetFrame.minY)
+    }
+
+    private func clampedOrigin(for offset: CGPoint, targetFrame: NSRect, size: CGSize) -> NSPoint {
         let clampedX = min(
             max(targetFrame.minX + 8, targetFrame.minX + offset.x),
-            max(targetFrame.minX + 8, targetFrame.maxX - width - 8)
+            max(targetFrame.minX + 8, targetFrame.maxX - size.width - 8)
         )
         let clampedY = min(
             max(targetFrame.minY + 8, targetFrame.minY + offset.y),
-            max(targetFrame.minY + 8, targetFrame.maxY - height - 8)
+            max(targetFrame.minY + 8, targetFrame.maxY - size.height - 8)
         )
+        return NSPoint(x: clampedX, y: clampedY)
+    }
 
-        self.pillPanel.setFrame(NSRect(x: clampedX, y: clampedY, width: width, height: height), display: true)
+    private func applyOffset(_ offset: CGPoint) {
+        guard let targetFrame = self.lastTargetFrame else { return }
+        let size = self.pillPanel.frame.size
+        let origin = self.clampedOrigin(for: offset, targetFrame: targetFrame, size: size)
+        self.pillPanel.setFrameOrigin(origin)
+        let actual = CGPoint(x: origin.x - targetFrame.minX, y: origin.y - targetFrame.minY)
+        self.store.setWidgetOffset(actual, for: self.lastTargetBundleID)
+        self.positionModel.updateFromController(offset: actual)
+    }
+
+    private func nudgeWidget(dx: CGFloat, dy: CGFloat) {
+        guard let current = self.currentOffset else { return }
+        self.applyOffset(CGPoint(x: current.x + dx, y: current.y + dy))
     }
 
     private func handleDrag(delta: CGSize) {
-        var frame = self.pillPanel.frame
-        frame.origin.x += delta.width
-        frame.origin.y += delta.height
-        self.pillPanel.setFrame(frame, display: true)
+        guard let targetFrame = self.lastTargetFrame else { return }
+        let frame = self.pillPanel.frame
+        let proposed = CGPoint(
+            x: frame.minX - targetFrame.minX + delta.width,
+            y: frame.minY - targetFrame.minY + delta.height
+        )
+        let origin = self.clampedOrigin(for: proposed, targetFrame: targetFrame, size: frame.size)
+        self.pillPanel.setFrameOrigin(origin)
+        if self.isRepositioning {
+            self.positionModel.updateFromController(offset: CGPoint(
+                x: origin.x - targetFrame.minX,
+                y: origin.y - targetFrame.minY
+            ))
+        }
     }
 
     private func persistCurrentOffset() {
-        guard let targetFrame = self.lastTargetFrame else { return }
-        let frame = self.pillPanel.frame
-        let newOffset = CGPoint(
-            x: max(8, frame.minX - targetFrame.minX),
-            y: max(8, frame.minY - targetFrame.minY)
-        )
-        self.store.setWidgetOffset(newOffset, for: self.lastTargetBundleID)
+        guard let offset = self.currentOffset else { return }
+        self.store.setWidgetOffset(offset, for: self.lastTargetBundleID)
+        self.positionModel.updateFromController(offset: offset)
     }
 
     private func togglePopover() {
         guard !isPopoverOpen else { return }
+        if self.isRepositioning { return }
         isPopoverOpen = true
         updatePillView()
         // AppKit tracks clicks and Escape until popUp returns.

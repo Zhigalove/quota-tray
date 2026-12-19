@@ -52,6 +52,17 @@ struct QuotaDashboardView: View {
                 .controlSize(.small)
 
                 if store.displayMode != .menuBarFull {
+                    Button(action: {
+                        NotificationCenter.default.post(name: .repositionWidgetRequested, object: nil)
+                    }) {
+                        Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .frame(width: 18, height: 18)
+                    .help("Переместить виджет (стрелки или перетаскивание, Esc — завершить)")
+
                     Button(action: { store.resetWidgetPosition() }) {
                         Image(systemName: "arrow.uturn.backward")
                             .font(.system(size: 10.5, weight: .medium))
