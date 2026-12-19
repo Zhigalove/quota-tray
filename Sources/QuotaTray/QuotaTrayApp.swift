@@ -18,7 +18,8 @@ final class QuotaTrayAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let store = DashboardStore()
         self.store = store
-        self.menuBarController = MenuBarController(store: store)
-        self.t3WidgetController = T3WidgetController(store: store)
+        let tray = MenuBarController(store: store)
+        self.menuBarController = tray
+        self.t3WidgetController = T3WidgetController(store: store, tray: tray)
     }
 }

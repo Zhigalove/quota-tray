@@ -24,12 +24,14 @@ struct AccountConfig: Codable, Equatable, Identifiable {
 struct AppConfig: Codable, Equatable {
     var refreshIntervalSeconds: Int?
     var displayMode: String?
+    var theme: String?
     var targetApps: [String]?
     var accounts: [AccountConfig]?
 
     static let defaultConfig = AppConfig(
         refreshIntervalSeconds: 60,
         displayMode: DisplayMode.t3Widget.rawValue,
+        theme: ThemeMode.auto.rawValue,
         targetApps: ["com.t3tools.t3code"],
         accounts: [
             AccountConfig(id: "codex", type: "codex", title: "Codex", subtitle: nil, badge: nil, profileDir: nil, provider: nil),
@@ -138,6 +140,38 @@ enum DisplayMode: String, CaseIterable, Identifiable {
         case .t3Widget: "T3 виджет"
         case .menuBarFull: "Меню-бар"
         case .both: "Оба"
+        }
+    }
+}
+
+enum ThemeMode: String, CaseIterable, Identifiable {
+    case auto
+    case light
+    case dark
+
+    var id: String { rawValue }
+
+    var next: ThemeMode {
+        switch self {
+        case .auto: .light
+        case .light: .dark
+        case .dark: .auto
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .auto: "circle.lefthalf.filled"
+        case .light: "sun.max"
+        case .dark: "moon"
+        }
+    }
+
+    var helpText: String {
+        switch self {
+        case .auto: "Тема: Системная (нажмите для смены)"
+        case .light: "Тема: Светлая (нажмите для смены)"
+        case .dark: "Тема: Тёмная (нажмите для смены)"
         }
     }
 }

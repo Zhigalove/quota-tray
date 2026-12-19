@@ -4,6 +4,7 @@ import Foundation
 extension Notification.Name {
     static let quotaDataDidUpdate = Notification.Name("local.quotatray.dataDidUpdate")
     static let displayModeDidChange = Notification.Name("local.quotatray.displayModeDidChange")
+    static let themeModeDidChange = Notification.Name("local.quotatray.themeModeDidChange")
     static let configDidChange = Notification.Name("local.quotatray.configDidChange")
 }
 
@@ -17,6 +18,12 @@ final class DashboardStore: ObservableObject {
         didSet {
             UserDefaults.standard.set(displayMode.rawValue, forKey: Self.displayModeKey)
             NotificationCenter.default.post(name: .displayModeDidChange, object: nil)
+        }
+    }
+    @Published var themeMode: ThemeMode {
+        didSet {
+            UserDefaults.standard.set(themeMode.rawValue, forKey: Self.themeModeKey)
+            NotificationCenter.default.post(name: .themeModeDidChange, object: nil)
         }
     }
 
@@ -51,6 +58,7 @@ final class DashboardStore: ObservableObject {
     }
 
     private static let displayModeKey = "quotaTray.displayMode"
+    private static let themeModeKey = "quotaTray.themeMode"
     private static let widgetOffsetXKey = "quotaTray.t3WidgetOffsetX"
     private static let widgetOffsetYKey = "quotaTray.t3WidgetOffsetY"
 
@@ -76,6 +84,11 @@ final class DashboardStore: ObservableObject {
         let configMode = loadedConfig.displayMode.flatMap(DisplayMode.init(rawValue:))
         self.displayMode = savedMode ?? configMode ?? .t3Widget
 
+        let savedTheme = UserDefaults.standard.string(forKey: Self.themeModeKey)
+            .flatMap(ThemeMode.init(rawValue:))
+        let configTheme = loadedConfig.theme.flatMap(ThemeMode.init(rawValue:))
+        self.themeMode = savedTheme ?? configTheme ?? .auto
+
         self.reloadSnapshot()
         self.refreshAgyEmails()
         self.startWatchingStateDir()
@@ -85,6 +98,10 @@ final class DashboardStore: ObservableObject {
                 self?.reloadSnapshot()
             }
         }
+    }
+
+    func cycleThemeMode() {
+        self.themeMode = self.themeMode.next
     }
 
     func resetWidgetPosition() {

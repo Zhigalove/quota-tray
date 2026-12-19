@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 struct QuotaDashboardView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var store: DashboardStore
-    var showChromeBackground: Bool = false
     var onClose: (() -> Void)? = nil
 
     var body: some View {
@@ -62,6 +62,15 @@ struct QuotaDashboardView: View {
                     .help("Сбросить позицию виджета")
                 }
 
+                Button(action: { store.cycleThemeMode() }) {
+                    Image(systemName: store.themeMode.iconName)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .frame(width: 18, height: 18)
+                .help(store.themeMode.helpText)
+
                 Button(action: { NSApp.terminate(nil) }) {
                     Image(systemName: "power")
                         .font(.system(size: 10.5, weight: .medium))
@@ -74,20 +83,11 @@ struct QuotaDashboardView: View {
         }
         .padding(10)
         .frame(width: 312, alignment: .leading)
-        .background {
-            if showChromeBackground {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color(nsColor: NSColor(calibratedRed: 0.10, green: 0.10, blue: 0.12, alpha: 0.96)))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-                    )
-            }
-        }
     }
 }
 
 struct AccountCardView: View {
+    @Environment(\.colorScheme) private var colorScheme
     let item: AccountDashboardItem
 
     var body: some View {
@@ -141,11 +141,19 @@ struct AccountCardView: View {
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 7)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .background(
+            Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.045),
+            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(Color.black.opacity(colorScheme == .dark ? 0 : 0.06), lineWidth: 0.5)
+        )
     }
 }
 
 struct QuotaBarRow: View {
+    @Environment(\.colorScheme) private var colorScheme
     let window: WindowSummary
 
     private var barColor: Color {
@@ -164,7 +172,7 @@ struct QuotaBarRow: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.primary.opacity(0.12))
+                        .fill(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.10))
                     Capsule()
                         .fill(barColor)
                         .frame(width: max(2, geo.size.width * CGFloat(window.remainingPercent / 100.0)))

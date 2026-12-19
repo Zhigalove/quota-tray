@@ -1,6 +1,7 @@
 {
   "refreshIntervalSeconds": 60,
   "displayMode": "t3Widget",
+  "theme": "auto",
   "targetApps": [
     "com.t3tools.t3code"
   ],

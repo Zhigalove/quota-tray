@@ -12,7 +12,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     init(store: DashboardStore) {
         self.store = store
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        self.hostingView = NSHostingView(rootView: QuotaDashboardView(store: store, showChromeBackground: false))
+        self.hostingView = NSHostingView(rootView: QuotaDashboardView(store: store))
         super.init()
 
         self.statusItem.autosaveName = "quotatray-main-item"
@@ -29,6 +29,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             button.setAccessibilityTitle("QuotaTray")
         }
 
+        self.applyThemeAppearance()
         self.renderStatusBar()
 
         NotificationCenter.default.addObserver(
@@ -52,6 +53,43 @@ final class MenuBarController: NSObject, NSMenuDelegate {
                 self?.syncHostingSize()
             }
         }
+
+        NotificationCenter.default.addObserver(
+            forName: .themeModeDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.applyThemeAppearance()
+            }
+        }
+    }
+
+    private func applyThemeAppearance() {
+        switch self.store.themeMode {
+        case .auto:
+            self.hostingView.appearance = nil
+        case .light:
+            self.hostingView.appearance = NSAppearance(named: .aqua)
+        case .dark:
+            self.hostingView.appearance = NSAppearance(named: .darkAqua)
+        }
+    }
+
+    func showDashboard(above pill: NSWindow) {
+        store.reloadSnapshot()
+        syncHostingSize()
+        let frame = pill.frame
+        let size = menu.size
+        let visible = pill.screen?.visibleFrame ?? frame
+        let x = max(visible.minX, min(frame.minX, visible.maxX - size.width))
+        let top = frame.maxY + 8 + size.height
+        let y = top <= visible.maxY ? top : frame.minY - 8
+        menu.popUp(positioning: nil, at: NSPoint(x: x, y: y), in: nil)
+    }
+
+    func dismissDashboard() {
+        menu.cancelTracking()
     }
 
     func menuWillOpen(_ menu: NSMenu) {
