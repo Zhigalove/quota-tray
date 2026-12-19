@@ -100,6 +100,14 @@ final class DashboardStore: ObservableObject {
         }
     }
 
+    var themeAppearance: NSAppearance? {
+        switch themeMode {
+        case .auto: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
+
     func cycleThemeMode() {
         self.themeMode = self.themeMode.next
     }

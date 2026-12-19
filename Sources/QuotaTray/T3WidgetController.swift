@@ -325,7 +325,7 @@ final class T3WidgetController {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor [weak self] in
+            MainActor.assumeIsolated {
                 self?.applyThemeAppearance()
             }
         }
@@ -344,16 +344,7 @@ final class T3WidgetController {
     }
 
     private func applyThemeAppearance() {
-        let appearance: NSAppearance?
-        switch self.store.themeMode {
-        case .auto:
-            appearance = nil
-        case .light:
-            appearance = NSAppearance(named: .aqua)
-        case .dark:
-            appearance = NSAppearance(named: .darkAqua)
-        }
-        self.pillPanel.appearance = appearance
+        self.pillPanel.appearance = store.themeAppearance
         self.updatePillView()
     }
 

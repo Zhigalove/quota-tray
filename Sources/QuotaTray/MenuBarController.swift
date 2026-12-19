@@ -59,21 +59,19 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor [weak self] in
+            MainActor.assumeIsolated {
                 self?.applyThemeAppearance()
             }
         }
     }
 
     private func applyThemeAppearance() {
-        switch self.store.themeMode {
-        case .auto:
-            self.hostingView.appearance = nil
-        case .light:
-            self.hostingView.appearance = NSAppearance(named: .aqua)
-        case .dark:
-            self.hostingView.appearance = NSAppearance(named: .darkAqua)
-        }
+        let appearance = store.themeAppearance
+        menu.appearance = appearance
+        // The menu window already exists when switching themes during tracking.
+        hostingView.window?.appearance = appearance
+        hostingView.appearance = appearance
+        hostingView.window?.displayIfNeeded()
     }
 
     func showDashboard(above pill: NSWindow) {
