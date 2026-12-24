@@ -50,9 +50,20 @@ struct RateWindowPayload: Decodable {
     let resetsAt: String?
 }
 
+struct PacePayload: Decodable {
+    let expectedUsedPercent: Double?
+    let deltaPercent: Double?
+    let etaSeconds: Double?
+    let willLastToReset: Bool?
+    let stage: String?
+    let summary: String?
+}
+
 struct AccountQuotaPayload: Decodable {
     let primary: RateWindowPayload?
     let secondary: RateWindowPayload?
+    let tertiary: RateWindowPayload?
+    let pace: [String: PacePayload]?
     let accountEmail: String?
 }
 
@@ -99,6 +110,8 @@ struct WindowSummary: Identifiable {
     let remainingPercent: Double
     let resetShort: String?
     let resetFull: String?
+    let forecast: String?
+    var forecastIsDeficit: Bool = false
 }
 
 struct AccountDashboardItem: Identifiable {
@@ -108,18 +121,22 @@ struct AccountDashboardItem: Identifiable {
     let subtitle: String?
     let fiveHour: WindowSummary?
     let weekly: WindowSummary?
+    let monthly: WindowSummary?
     let lastError: String?
 
     var effectivePercent: Double? {
         if let weekly, weekly.remainingPercent <= 0 {
             return 0
         }
+        if let monthly, monthly.remainingPercent <= 0 {
+            return 0
+        }
         return fiveHour?.remainingPercent
     }
 
-    /// Most constrained quota window (5h or weekly) used for warning colors.
+    /// Most constrained quota window (5h, weekly or monthly) used for warning colors.
     var colorBasisPercent: Double? {
-        [fiveHour?.remainingPercent, weekly?.remainingPercent]
+        [fiveHour?.remainingPercent, weekly?.remainingPercent, monthly?.remainingPercent]
             .compactMap { $0 }
             .min()
     }

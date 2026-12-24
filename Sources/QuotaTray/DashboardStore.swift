@@ -260,6 +260,7 @@ final class DashboardStore: ObservableObject {
             let payload = entry?.payload
             let fiveH = Self.extractFiveHour(from: payload)
             let week = Self.extractWeekly(from: payload)
+            let month = Self.extractMonthly(from: payload)
 
             let subtitle: String?
             if let explicit = acc.subtitle, !explicit.isEmpty {
@@ -279,6 +280,7 @@ final class DashboardStore: ObservableObject {
                 subtitle: subtitle,
                 fiveHour: fiveH,
                 weekly: week,
+                monthly: month,
                 lastError: entry?.lastError
             )
         }
@@ -348,7 +350,7 @@ final class DashboardStore: ObservableObject {
             win = payload.primary
         }
         guard let win else { return nil }
-        return makeWindowSummary(id: "5h", label: "5ч", win: win)
+        return makeWindowSummary(id: "5h", label: "5ч", win: win, pace: payload.pace?["primary"])
     }
 
     private static func extractWeekly(from payload: AccountQuotaPayload?) -> WindowSummary? {
@@ -362,20 +364,71 @@ final class DashboardStore: ObservableObject {
             win = payload.secondary
         }
         guard let win else { return nil }
-        return makeWindowSummary(id: "weekly", label: "Нед.", win: win)
+        return makeWindowSummary(id: "weekly", label: "Нед.", win: win, pace: payload.pace?["secondary"])
     }
 
-    private static func makeWindowSummary(id: String, label: String, win: RateWindowPayload) -> WindowSummary {
+    private static func extractMonthly(from payload: AccountQuotaPayload?) -> WindowSummary? {
+        guard let payload else { return nil }
+        let win: RateWindowPayload?
+        if let t = payload.tertiary, t.windowMinutes == 43200 {
+            win = t
+        } else if let t = payload.tertiary, (t.windowMinutes ?? 0) >= 28000 {
+            win = t
+        } else if let s = payload.secondary, s.windowMinutes == 43200 {
+            win = s
+        } else if let p = payload.primary, p.windowMinutes == 43200 {
+            win = p
+        } else {
+            win = payload.tertiary
+        }
+        guard let win else { return nil }
+        return makeWindowSummary(id: "monthly", label: "Мес.", win: win, pace: payload.pace?["tertiary"])
+    }
+
+    private static func makeWindowSummary(
+        id: String,
+        label: String,
+        win: RateWindowPayload,
+        pace: PacePayload?
+    ) -> WindowSummary {
         let rem = max(0.0, min(100.0, 100.0 - win.usedPercent))
         let shortReset = formatReset(win.resetsAt, compactNonToday: true)
         let fullReset = formatReset(win.resetsAt, compactNonToday: false)
+        let hasForecast = rem >= 0.5 && win.usedPercent > 0 && win.usedPercent < 100
         return WindowSummary(
             id: id,
             label: label,
             remainingPercent: rem,
             resetShort: shortReset,
-            resetFull: fullReset
+            resetFull: fullReset,
+            forecast: hasForecast ? formatForecast(pace) : nil,
+            forecastIsDeficit: hasForecast && (pace?.deltaPercent ?? 0) > 0.5
         )
+    }
+
+    private static func formatForecast(_ pace: PacePayload?) -> String? {
+        guard let pace else { return nil }
+        guard let delta = pace.deltaPercent else {
+            return pace.summary
+        }
+        let magnitude = Int(abs(delta).rounded())
+        let lead: String
+        if delta > 0.5 {
+            lead = "дефицит \(magnitude)%"
+        } else if delta < -0.5 {
+            lead = "запас \(magnitude)%"
+        } else {
+            lead = "ровно по плану"
+        }
+        if delta > 0.5, let eta = pace.etaSeconds, eta > 0 {
+            let endDate = Date().addingTimeInterval(eta)
+            let fmt = DateFormatter()
+            fmt.locale = Locale.current
+            fmt.timeZone = TimeZone.current
+            fmt.dateFormat = Calendar.current.isDateInToday(endDate) ? "HH:mm" : "dd.MM HH:mm"
+            return "\(lead) · примерно до \(fmt.string(from: endDate))"
+        }
+        return lead
     }
 
     private static func formatReset(_ iso: String?, compactNonToday: Bool) -> String? {

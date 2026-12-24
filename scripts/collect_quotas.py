@@ -471,10 +471,54 @@ def stabilize_zero_bounce(new_payload: dict[str, Any]) -> dict[str, Any]:
     return new_payload
 
 
+def compute_local_pace(payload: dict[str, Any], now: datetime | None = None) -> None:
+    """Derive pace-like forecast for windows lacking provider-supplied pace (e.g. Antigravity)."""
+    now = now or datetime.now(timezone.utc)
+    pace: dict[str, Any] = {}
+    for key in ("primary", "secondary"):
+        win = payload.get(key)
+        if not isinstance(win, dict):
+            continue
+        resets = parse_iso_utc(win.get("resetsAt"))
+        window_minutes = win.get("windowMinutes")
+        used = win.get("usedPercent")
+        if resets is None or not isinstance(window_minutes, (int, float)) or window_minutes <= 0:
+            continue
+        if not isinstance(used, (int, float)):
+            continue
+        used = max(0.0, min(100.0, float(used)))
+        if used <= 0 or used >= 100:
+            continue
+        total_sec = float(window_minutes) * 60.0
+        start = resets - timedelta(seconds=total_sec)
+        elapsed = (now - start).total_seconds()
+        if elapsed <= 0 or elapsed > total_sec:
+            continue
+        expected = max(0.0, min(100.0, elapsed / total_sec * 100.0))
+        delta = used - expected
+        item: dict[str, Any] = {
+            "expectedUsedPercent": round(expected),
+            "deltaPercent": round(delta),
+            "willLastToReset": delta <= 0.5,
+        }
+        if delta > 0.5 and used > 0:
+            remaining_sec = (100.0 - used) / used * elapsed
+            item["etaSeconds"] = max(0.0, remaining_sec)
+            item["stage"] = "ahead"
+        elif delta < -0.5:
+            item["stage"] = "behind"
+        else:
+            item["stage"] = "onTrack"
+        pace[key] = item
+    if pace:
+        payload["pace"] = pace
+
+
 def collect_antigravity_account(agy_bin: str, home_dir: str) -> dict[str, Any]:
     try:
         text = fetch_usage_via_acp(agy_bin, home_dir)
         payload = stabilize_zero_bounce(parse_usage_markdown(text))
+        compute_local_pace(payload)
         return {"ok": True, "payload": payload, "error": None}
     except Exception as exc:
         err_code = re.sub(r"[^a-zA-Z0-9_.:-]+", "_", str(exc))[:80] or "collect_failed"
@@ -525,9 +569,16 @@ def collect_codexbar_provider(codexbar_bin: str | None, provider_name: str) -> d
                 out["resetsAt"] = resets_at
             return out
 
-        primary = clean_window(usage.get("primary"), "5h", 300)
-        secondary = clean_window(usage.get("secondary"), "Weekly", 10080)
-        if primary is None and secondary is None:
+        labels = entry.get("rateWindowLabels") if isinstance(entry.get("rateWindowLabels"), dict) else {}
+
+        def label_for(key: str, fallback: str) -> str:
+            val = labels.get(key)
+            return val if isinstance(val, str) and val.strip() else fallback
+
+        primary = clean_window(usage.get("primary"), label_for("primary", "5h"), 300)
+        secondary = clean_window(usage.get("secondary"), label_for("secondary", "Weekly"), 10080)
+        tertiary = clean_window(usage.get("tertiary"), label_for("tertiary", "Monthly"), 43200)
+        if primary is None and secondary is None and tertiary is None:
             return {"ok": False, "payload": None, "error": "cli_empty_windows"}
 
         payload: dict[str, Any] = {"dataConfidence": "exact"}
@@ -535,6 +586,36 @@ def collect_codexbar_provider(codexbar_bin: str | None, provider_name: str) -> d
             payload["primary"] = primary
         if secondary is not None:
             payload["secondary"] = secondary
+        if tertiary is not None:
+            payload["tertiary"] = tertiary
+
+        pace = entry.get("pace") if isinstance(entry.get("pace"), dict) else None
+        if pace:
+            clean_pace: dict[str, Any] = {}
+            for key in ("primary", "secondary", "tertiary"):
+                item = pace.get(key)
+                if not isinstance(item, dict):
+                    continue
+                raw_win = usage.get(key)
+                if isinstance(raw_win, dict) and isinstance(raw_win.get("usedPercent"), (int, float)):
+                    raw_used = float(raw_win["usedPercent"])
+                    if raw_used <= 0 or raw_used >= 100:
+                        continue
+                out_pace: dict[str, Any] = {}
+                for field in ("expectedUsedPercent", "deltaPercent", "etaSeconds"):
+                    val = item.get(field)
+                    if isinstance(val, (int, float)) and not isinstance(val, bool):
+                        out_pace[field] = float(val)
+                if isinstance(item.get("willLastToReset"), bool):
+                    out_pace["willLastToReset"] = item["willLastToReset"]
+                if isinstance(item.get("stage"), str) and item["stage"]:
+                    out_pace["stage"] = item["stage"]
+                if isinstance(item.get("summary"), str) and item["summary"]:
+                    out_pace["summary"] = item["summary"]
+                if out_pace:
+                    clean_pace[key] = out_pace
+            if clean_pace:
+                payload["pace"] = clean_pace
         identity = usage.get("identity") if isinstance(usage.get("identity"), dict) else {}
         email = usage.get("accountEmail") or identity.get("accountEmail")
         if isinstance(email, str) and email.strip():

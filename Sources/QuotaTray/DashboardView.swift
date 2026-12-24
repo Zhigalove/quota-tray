@@ -127,7 +127,9 @@ struct AccountCardView: View {
                         label: fiveH.label,
                         remainingPercent: 0,
                         resetShort: weekly.resetShort,
-                        resetFull: weekly.resetFull
+                        resetFull: weekly.resetFull,
+                        forecast: nil,
+                        forecastIsDeficit: false
                     ))
                 } else {
                     QuotaBarRow(window: fiveH)
@@ -136,8 +138,11 @@ struct AccountCardView: View {
             if let weekly = item.weekly {
                 QuotaBarRow(window: weekly)
             }
+            if let monthly = item.monthly {
+                QuotaBarRow(window: monthly)
+            }
 
-            if item.fiveHour == nil && item.weekly == nil {
+            if item.fiveHour == nil && item.weekly == nil && item.monthly == nil {
                 Text("Нет данных")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
@@ -174,32 +179,47 @@ struct QuotaBarRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(window.label)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .frame(width: 30, alignment: .leading)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text(window.label)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 30, alignment: .leading)
 
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.10))
-                    Capsule()
-                        .fill(barColor)
-                        .frame(width: max(2, geo.size.width * CGFloat(window.remainingPercent / 100.0)))
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.10))
+                        Capsule()
+                            .fill(barColor)
+                            .frame(width: max(2, geo.size.width * CGFloat(window.remainingPercent / 100.0)))
+                    }
                 }
+                .frame(height: 5)
+
+                Text("\(Int(window.remainingPercent.rounded()))%")
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .frame(width: 34, alignment: .trailing)
+
+                Text(window.resetFull ?? "—")
+                    .font(.system(size: 10).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(width: 66, alignment: .trailing)
+                    .lineLimit(1)
             }
-            .frame(height: 5)
 
-            Text("\(Int(window.remainingPercent.rounded()))%")
-                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                .frame(width: 34, alignment: .trailing)
-
-            Text(window.resetFull ?? "—")
-                .font(.system(size: 10).monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 66, alignment: .trailing)
-                .lineLimit(1)
+            if let forecast = window.forecast, !forecast.isEmpty {
+                Text(forecast)
+                    .font(.system(size: 9.5).monospacedDigit())
+                    .foregroundStyle(forecastColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .padding(.leading, 36)
+            }
         }
+    }
+
+    private var forecastColor: Color {
+        window.forecastIsDeficit ? .orange : .secondary
     }
 }
