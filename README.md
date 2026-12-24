@@ -58,12 +58,11 @@
 ```bash
 mkdir -p "$HOME/.local/share/quotatray/profiles/agy-2"
 HOME="$HOME/.local/share/quotatray/profiles/agy-2" \
-AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 \
   agy acp --login \
   --gemini-dir "$HOME/.local/share/quotatray/profiles/agy-2/.gemini" \
   --app-data-dir antigravity-cli
 ```
-*Важно:* `collect_quotas.py` и `QuotaTray` автоматически передают `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` (для `agy`) и `CODEXBAR_DISABLE_KEYCHAIN_ACCESS=1` (для `codexbar`), чтобы не вылезали системные окна macOS Keychain.
+*Важно:* `collect_quotas.py` и `QuotaTray` автоматически передают `AGY_ACP_FORCE_FILE_STORAGE=1` (для `agy`) и `CODEXBAR_DISABLE_KEYCHAIN_ACCESS=1` (для `codexbar`), чтобы не вылезали системные окна macOS Keychain. `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` не передаётся: с ним `agy` не видит текущее хранилище токена и возвращает `not_signed_in`.
 
 ### 4. Установи и проверь
 ```bash

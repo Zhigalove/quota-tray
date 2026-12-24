@@ -293,6 +293,11 @@ final class T3WidgetController {
         self.tracker.onStateChange = { [weak self] state in
             self?.handleTrackerState(state)
         }
+        self.tray.onDashboardDismiss = { [weak self] in
+            guard let self else { return }
+            self.isPopoverOpen = false
+            self.updatePillView()
+        }
         self.tracker.start()
     }
 
@@ -578,13 +583,13 @@ final class T3WidgetController {
     }
 
     private func togglePopover() {
-        guard !isPopoverOpen else { return }
+        if isPopoverOpen {
+            tray.dismissDashboard()
+            return
+        }
         if self.isRepositioning { return }
         isPopoverOpen = true
         updatePillView()
-        // AppKit tracks clicks and Escape until popUp returns.
         tray.showDashboard(above: pillPanel)
-        isPopoverOpen = false
-        updatePillView()
     }
 }

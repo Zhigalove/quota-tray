@@ -1,6 +1,12 @@
 import AppKit
 import SwiftUI
 
+enum QuotaDashboardLayout {
+    static let width: CGFloat = 312
+    static let padding: CGFloat = 10
+    static let panelMargin: CGFloat = 8
+}
+
 struct QuotaDashboardView: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var store: DashboardStore
@@ -92,8 +98,16 @@ struct QuotaDashboardView: View {
                 .help("Выйти из QuotaTray")
             }
         }
-        .padding(10)
-        .frame(width: 312, alignment: .leading)
+        .padding(QuotaDashboardLayout.padding)
+        .frame(width: QuotaDashboardLayout.width, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(.regularMaterial)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.10), lineWidth: 0.5)
+        )
     }
 }
 

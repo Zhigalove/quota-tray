@@ -81,6 +81,15 @@ PLIST
 
 for label in local.quotatray.collector local.quotatray.tray; do
   launchctl bootout "gui/$UID_NUM/$label" 2>/dev/null || true
+done
+# launchd may still be tearing down the old job right after bootout.
+for label in local.quotatray.collector local.quotatray.tray; do
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if ! launchctl print "gui/$UID_NUM/$label" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.2
+  done
   launchctl bootstrap "gui/$UID_NUM" "$AGENTS_DIR/$label.plist"
 done
 
